@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Leads</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#eef1f7; --surface:#ffffff; --surface2:#f7f9fc; --line:#e9edf4;
+    --txt:#1b2434; --soft:#46536b; --mut:#8a96ab;
+    --acc:#0fa97a; --acc-soft:#e6f7f0; --blue:#2f7fe0; --amber:#e8a33d; --rose:#e2566c;
+    --side:#1d2742; --side2:#232f4f; --side-txt:#aeb9d0; --side-active:#2a9d78;
+    --radius:16px; --shadow:0 1px 3px rgba(40,60,90,.06), 0 8px 24px rgba(40,60,90,.05);
+    --zebra:#eef3fa; --rowhover:#e3f1ea;
+  }
+  body.dark{
+    --bg:#0c111c; --surface:#141c2b; --surface2:#1a2333; --line:#27324a;
+    --txt:#eaf0fa; --soft:#b8c4da; --mut:#7e8aa3;
+    --acc-soft:rgba(46,230,166,.12); --acc:#2ee6a6; --blue:#5aa9ff;
+    --shadow:0 1px 3px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    --zebra:#1a2334; --rowhover:#1f2c44;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);
+    color:var(--txt);min-height:100vh;display:flex}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
+
+  /* ===== Sidebar ===== */
+  .side{width:248px;flex:none;background:var(--side);color:var(--side-txt);
+    display:flex;flex-direction:column;padding:22px 16px;position:sticky;top:0;height:100vh;gap:6px}
+  .side .logo{padding:6px 10px 22px;display:flex;align-items:center}
+  .side .logo img{height:30px;width:auto}
+  .side .logo .brand{font-size:17px;font-weight:700;letter-spacing:.2px;color:var(--acc)}
+  .nav-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:#6b7799;
+    padding:14px 12px 6px;font-weight:700}
+  .nav{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:11px;cursor:pointer;
+    font-size:13.5px;font-weight:600;color:var(--side-txt);transition:background .15s,color .15s;border:none;
+    background:none;width:100%;text-align:left}
+  .nav .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .nav .ico{width:18px;text-align:center;font-size:14px;opacity:.95}
+  .nav .cnt{margin-left:auto;font-size:11.5px;font-weight:700;color:#7e8aa8;
+    background:rgba(255,255,255,.06);padding:2px 8px;border-radius:999px}
+  .nav:hover{background:rgba(255,255,255,.05);color:#e7ecf7}
+  .nav.active{background:var(--side-active);color:#fff}
+  .nav.active .cnt{background:rgba(255,255,255,.22);color:#fff}
+  .side .spacer{flex:1}
+  .side .foot{font-size:11px;padding:10px 12px;color:#67738f}
+
+  /* ===== Main ===== */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topbar{display:flex;align-items:center;gap:18px;padding:24px 30px 6px}
+  .topbar .ttl h1{font-size:22px;font-weight:750;letter-spacing:-.4px}
+  .topbar .ttl p{color:var(--mut);font-size:13px;margin-top:3px}
+  .topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .pill{background:var(--surface);border:1px solid var(--line);border-radius:999px;
+    padding:8px 14px;font-size:12.5px;color:var(--soft)}
+  .pill b{color:var(--acc)}
+  .icon-btn{width:40px;height:40px;border-radius:11px;border:1px solid var(--line);background:var(--surface);
+    color:var(--soft);cursor:pointer;font-size:17px;display:grid;place-items:center;transition:.15s}
+  .icon-btn:hover{border-color:var(--acc);color:var(--acc)}
+  .btn{background:var(--acc);border:none;color:#fff;font-weight:700;padding:10px 18px;border-radius:11px;
+    font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:.14s;white-space:nowrap}
+  .btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+  .btn.ghost{background:var(--surface);color:var(--soft);border:1px solid var(--line)}
+  .btn.ghost:hover{color:var(--txt);border-color:var(--mut);filter:none}
+  .btn.sm{padding:7px 12px;font-size:12.5px}
+
+  .content{padding:14px 30px 40px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);overflow:hidden;animation:rise .4s ease both}
+
+  /* Tabs */
+  .tabs{display:flex;gap:4px;padding:14px 18px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .tab{border:none;background:none;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--mut);
+    padding:11px 16px;border-radius:10px 10px 0 0;position:relative;transition:color .15s}
+  .tab .c{font-size:11.5px;color:var(--mut);margin-left:7px;background:var(--surface2);
+    padding:1px 8px;border-radius:999px;border:1px solid var(--line)}
+  .tab:hover{color:var(--soft)}
+  .tab.active{color:var(--acc)}
+  .tab.active .c{background:var(--acc-soft);color:var(--acc);border-color:transparent}
+  .tab.active::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2.5px;
+    background:var(--acc);border-radius:3px}
+
+  /* Toolbar */
+  .toolbar{display:flex;gap:10px;align-items:center;padding:16px 18px;flex-wrap:wrap}
+  .search{flex:1;min-width:220px;position:relative}
+  .search input{width:100%;padding:10px 12px 10px 36px;border:1px solid var(--line);border-radius:10px;
+    background:var(--surface2);color:var(--txt);font-size:13.5px}
+  .search .mag{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--mut);font-size:13px}
+  select{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);
+    color:var(--txt);font-size:13.5px;cursor:pointer}
+  input:focus,select:focus{outline:none;border-color:var(--acc)}
+
+  /* Table */
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:980px}
+  thead th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);
+    font-weight:700;padding:12px 14px;background:var(--surface2);border-bottom:1px solid var(--line);white-space:nowrap}
+  thead th.center{text-align:center}
+  tbody td{padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:nth-child(even){background:var(--zebra)}      /* alternância de linhas */
+  tbody tr:hover{background:var(--rowhover)}
+  tbody tr:last-child td{border-bottom:none}
+  .e1-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .e1{font-weight:700;letter-spacing:-.2px;line-height:1.25}
+  .e2{font-size:11.5px;color:var(--mut);margin-top:2px;text-transform:capitalize}
+  .vaga-c{color:var(--soft);max-width:230px}
+  .muted{color:var(--mut)}
+  .center{text-align:center}
+  .cwid{width:42px}
+
+  /* CNPJ copiável */
+  .cnpj-btn{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;font-weight:600;
+    background:var(--surface2);border:1px solid var(--line);color:var(--soft);border-radius:8px;
+    padding:5px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.14s}
+  .cnpj-btn .cp{opacity:.5;font-size:12px}
+  .cnpj-btn:hover{border-color:var(--acc);color:var(--acc)}
+  .cnpj-btn:hover .cp{opacity:1}
+  .cnpj-btn.ok{border-color:var(--acc);color:var(--acc)}
+
+  /* badges */
+  .badge{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;
+    border:1px solid var(--line);background:var(--surface2);color:var(--soft);white-space:nowrap;text-transform:capitalize}
+  .badge.vagas{background:var(--acc-soft);color:var(--acc);border-color:transparent}
+  .badge.one{background:var(--surface2);color:var(--mut)}
+  .badge.p-micro{background:#eef1ff;color:#5159d6;border-color:transparent}
+  .badge.p-pequena{background:#e7f0ff;color:#2f7fe0;border-color:transparent}
+  .badge.p-media{background:#fff2e0;color:#cf8a23;border-color:transparent}
+  .badge.p-grande{background:#e6f7f0;color:#0f9a6e;border-color:transparent}
+  .src{font-size:12px;color:var(--soft);text-transform:capitalize;display:inline-flex;align-items:center;gap:7px}
+  .fdot{width:7px;height:7px;border-radius:50%;flex:none}
+
+  /* status select */
+  select.st{padding:6px 8px;font-size:12px;border-radius:8px;font-weight:600;min-width:104px}
+
+  /* row actions */
+  .acts{display:flex;gap:6px;justify-content:flex-end}
+  .act{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface);
+    color:var(--soft);cursor:pointer;display:grid;place-items:center;font-size:13px;text-decoration:none;transition:.14s}
+  .act:hover{border-color:var(--acc);color:var(--acc)}
+  .selbox{width:16px;height:16px;accent-color:var(--acc);cursor:pointer}
+
+  /* pagination */
+  .pager{display:flex;align-items:center;gap:10px;padding:14px 18px;flex-wrap:wrap}
+  .pager .info{font-size:12.5px;color:var(--mut)}
+  .pager .pages{margin-left:auto;display:flex;gap:5px;align-items:center}
+  .pg{min-width:34px;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--surface);
+    color:var(--soft);cursor:pointer;font-size:13px;font-weight:600;display:grid;place-items:center;transition:.14s}
+  .pg:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}
+  .pg.active{background:var(--acc);color:#fff;border-color:var(--acc)}
+  .pg:disabled{opacity:.4;cursor:default}
+  .pg.dots{border:none;background:none;cursor:default;pointer-events:none}
+
+  .empty{padding:60px;text-align:center;color:var(--mut);font-size:14px}
+
+  /* selection bar */
+  .selbar{position:fixed;left:calc(50% + 124px);bottom:26px;transform:translate(-50%,30px);
+    display:flex;align-items:center;gap:14px;z-index:60;background:var(--surface);
+    border:1px solid var(--line);border-radius:14px;padding:12px 18px;box-shadow:0 18px 50px rgba(40,60,90,.2);
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+  .selbar.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+  .selbar b{font-size:13.5px;color:var(--txt)}
+
+  /* detail drawer */
+  .overlay{position:fixed;inset:0;background:rgba(20,30,50,.4);backdrop-filter:blur(3px);
+    opacity:0;pointer-events:none;transition:opacity .22s;z-index:70}
+  .overlay.open{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:50%;left:50%;width:min(660px,94vw);max-height:88vh;z-index:71;background:var(--surface);
+    border:1px solid var(--line);border-radius:18px;box-shadow:0 40px 120px rgba(20,30,50,.35);
+    opacity:0;pointer-events:none;transform:translate(-50%,-47%) scale(.97);
+    transition:transform .26s cubic-bezier(.34,1.2,.4,1),opacity .2s;
+    display:flex;flex-direction:column;overflow:hidden}
+  .drawer.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+  .dh{padding:22px 24px;border-bottom:1px solid var(--line)}
+  .dh .close{position:absolute;top:18px;right:18px;width:34px;height:34px;border-radius:9px;border:1px solid var(--line);
+    background:var(--surface);color:var(--soft);cursor:pointer;font-size:14px}
+  .dh .close:hover{border-color:var(--rose);color:var(--rose)}
+  .dh h2{font-size:19px;font-weight:750;letter-spacing:-.3px;padding-right:40px}
+  .dh .sub{color:var(--soft);font-size:14px;margin-top:4px}
+  .dbody{padding:20px 24px;overflow-y:auto;display:flex;flex-direction:column;gap:18px;flex:1;min-height:0}
+  /* abordagens por técnica de vendas */
+  .frameworks{border-top:1px solid var(--line);padding-top:16px}
+  .fw-tabs{display:flex;gap:6px;margin:11px 0 12px;flex-wrap:wrap}
+  .fw-tab{border:1px solid var(--line);background:var(--surface2);color:var(--soft);border-radius:999px;
+    padding:5px 13px;font-size:12.5px;font-weight:700;cursor:pointer;transition:.14s}
+  .fw-tab:hover{border-color:var(--acc);color:var(--acc)}
+  .fw-tab.active{background:var(--acc);color:#fff;border-color:var(--acc)}
+  .fw-body{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .fw-step{font-size:13px;color:var(--soft);line-height:1.5;margin-bottom:9px}
+  .fw-step:last-of-type{margin-bottom:0}
+  .fw-r{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;
+    color:var(--acc);background:var(--acc-soft);padding:1px 7px;border-radius:5px;margin-right:7px;vertical-align:1px}
+  .fw-copy{margin-top:13px}
+  .field .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);font-weight:700;margin-bottom:5px}
+  .field .val{font-size:14px;color:var(--txt)}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .pitch{background:var(--acc-soft);border-radius:12px;padding:14px 14px 14px 16px;position:relative;
+    border-left:3px solid var(--acc)}
+  .pitch .k{margin-bottom:6px}
+  .pitch .txt{font-size:13.5px;color:var(--soft);line-height:1.5}
+  .pitch .copy{position:absolute;top:10px;right:10px;background:var(--surface);border:1px solid var(--line);
+    color:var(--soft);border-radius:7px;padding:3px 9px;font-size:11px;cursor:pointer}
+  .pitch .copy:hover{color:var(--acc);border-color:var(--acc)}
+  .dactions{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap}
+
+  @media(max-width:860px){
+    .side{position:fixed;left:0;z-index:80;transform:translateX(-100%);transition:transform .25s}
+    body.menu .side{transform:none}
+    .selbar{left:50%}
+  }
+</style>
+</head>
+<body>
+  <!-- ===== Sidebar ===== -->
+  <aside class="side">
+    <div class="logo"><span class="brand">Radar de Leads</span></div>
+    <button class="nav active" data-status="" id="navTodos"><span class="ico">📋</span>Todos os leads<span class="cnt" id="cntTodos">0</span></button>
+    <div class="nav-lbl">Funil</div>
+    <div id="navStatus"></div>
+    <div class="spacer"></div>
+    <div class="foot">Radar de Leads</div>
+  </aside>
+
+  <!-- ===== Main ===== -->
+  <div class="main">
+    <div class="topbar">
+      <div class="ttl">
+        <h1>Radar de Leads</h1>
+        <p>Empresas contratando financeiro/BPO — oportunidade de terceirização</p>
+      </div>
+      <div class="right">
+        <span class="pill" id="pillData">—</span>
+        <button class="icon-btn" id="btnTema" title="Alternar tema">🌙</button>
+        <button class="btn" id="btnExport">⬇ Exportar</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="panel">
+        <!-- Tabs: visões factuais -->
+        <div class="tabs" id="tabs">
+          <button class="tab active" data-view="todos">Todos<span class="c" id="tabTodos">0</span></button>
+          <button class="tab" data-view="hoje">Novos hoje<span class="c" id="tabHoje">0</span></button>
+          <button class="tab" data-view="cnpj">Com CNPJ<span class="c" id="tabCnpj">0</span></button>
+          <button class="tab" data-view="recorrentes">Várias vagas<span class="c" id="tabRec">0</span></button>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="toolbar">
+          <div class="search"><span class="mag">🔍</span>
+            <input id="busca" placeholder="Buscar empresa, vaga, segmento, cidade, CNPJ..." autocomplete="off"></div>
+          <select id="fUf"><option value="">Todos os estados</option></select>
+          <select id="fFonte"><option value="">Todas as fontes</option></select>
+          <select id="fPorte"><option value="">Qualquer porte</option></select>
+          <select id="fOrdem">
+            <option value="recorrencia">Ordenar: Nº de vagas ↓</option>
+            <option value="recente">Ordenar: Mais recentes</option>
+            <option value="empresa">Ordenar: Empresa A-Z</option>
+          </select>
+        </div>
+
+        <!-- Table -->
+        <div class="tablewrap">
+          <table>
+            <thead><tr>
+              <th class="cwid"><input type="checkbox" class="selbox" id="selAll" title="Selecionar página"></th>
+              <th>Empresa</th><th>Vaga</th><th>Local</th><th>CNPJ</th><th>Porte</th>
+              <th>Fonte</th><th>Status</th><th class="center">Ações</th>
+            </tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty" style="display:none"></div>
+
+        <!-- Pagination -->
+        <div class="pager" id="pager" style="display:none">
+          <span class="info" id="pginfo"></span>
+          <div class="pages" id="pages"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- selection bar -->
+  <div class="selbar" id="selbar">
+    <b id="selCount">0 selecionados</b>
+    <button class="btn sm" id="selDl">⬇ Baixar selecionados</button>
+    <button class="btn ghost sm" id="selClear">Limpar</button>
+  </div>
+
+  <!-- detail drawer -->
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="drawer">
+    <div class="dh">
+      <button class="close" id="dClose">✕</button>
+      <h2 id="dTitle"></h2><div class="sub" id="dSub"></div>
+    </div>
+    <div class="dbody" id="dBody"></div>
+  </aside>
+
+<script>
+const DADOS_URL="leads.json";
+// Excel de exportação: só campos factuais (sem score/encaixe/motivo — decisão é do time)
+const COLS=["empresa","vaga","area","segmento","porte","cnpj","cidade","uf","recorrencia","fonte","abordagem","link","data_coleta","status"];
+const STATUS=["novo","abordado","reunião","proposta","ganho","perdido"];
+const STATUS_COR={novo:"#8a96ab",abordado:"#2f7fe0","reunião":"#8a5cf0",proposta:"#e8a33d",ganho:"#0fa97a",perdido:"#e2566c"};
+const PER=20;
+let LEADS=[];
+const SEL=new Set();
+const state={view:"todos",status:"",fonte:"",porte:"",uf:"",q:"",sort:"recorrencia",page:1};
+
+const hoje=()=>new Date().toISOString().slice(0,10);
+const esc=s=>(s||"").toString().replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+const stKey=id=>"otero_status_"+id;
+function fmtCnpj(c){const d=(c||"").replace(/\D/g,"");
+  return d.length===14?`${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8,12)}-${d.slice(12)}`:(c||"");}
+
+// ===== Filtro + ordenação =====
+function filtrados(){
+  return LEADS.filter(l=>{
+    if(state.view==="hoje"&&l.data_coleta!==hoje())return false;
+    if(state.view==="cnpj"&&!l.cnpj)return false;
+    if(state.view==="recorrentes"&&!(+l.recorrencia>1))return false;
+    if(state.status&&(l.status||"novo")!==state.status)return false;
+    if(state.fonte&&l.fonte!==state.fonte)return false;
+    if(state.porte&&(l.porte||"")!==state.porte)return false;
+    if(state.uf){const u=(l.uf||"").trim();
+      if(state.uf==="__none__"?u!=="":u!==state.uf)return false;}
+    if(state.q){const s=(l.empresa+" "+l.vaga+" "+(l.segmento||"")+" "+l.cidade+" "+(l.cnpj||"")).toLowerCase();
+      if(!s.includes(state.q))return false;}
+    return true;
+  }).sort((a,b)=> state.sort==="empresa"?(a.empresa||"").localeCompare(b.empresa||"")
+    : state.sort==="recente"?((b.data_coleta||"").localeCompare(a.data_coleta||"")||((+b.recorrencia||0)-(+a.recorrencia||0)))
+    : ((+b.recorrencia||0)-(+a.recorrencia||0))||(a.empresa||"").localeCompare(b.empresa||""));
+}
+
+// ===== Render principal =====
+function render(){
+  atualizarContadores();
+  const rows=filtrados();
+  const total=rows.length, paginas=Math.max(1,Math.ceil(total/PER));
+  if(state.page>paginas)state.page=paginas;
+  const ini=(state.page-1)*PER, pag=rows.slice(ini,ini+PER);
+
+  const tb=document.getElementById("tbody"), empty=document.getElementById("empty");
+  if(!total){tb.innerHTML="";empty.style.display="block";
+    empty.textContent=LEADS.length?"Nenhum lead com esses filtros.":"Sem dados — rode python -m src.main para gerar leads.json.";
+    document.getElementById("pager").style.display="none";return;}
+  empty.style.display="none";
+  tb.innerHTML=pag.map(linha).join("");
+  wireLinhas(tb);
+  renderPager(total,paginas,ini,pag.length);
+}
+
+function porteClasse(p){p=(p||"").toLowerCase();
+  return p==="grande"?"p-grande":(p==="media"||p==="média")?"p-media":p==="pequena"?"p-pequena":p==="micro"?"p-micro":"";}
+function fonteCor(f){f=(f||"").toLowerCase();
+  return f.includes("linkedin")?"#0a66c2":f.includes("indeed")?"#2557a7":f.includes("infojobs")?"#15b8a6"
+    :f.includes("catho")?"#e8602c":f.includes("olx")?"#6a2cd4":f.includes("emprega")?"#0f9a6e":"#8a96ab";}
+
+function linha(l){
+  const id=esc(l.id);
+  const local=esc((l.cidade||"")+(l.uf?"/"+l.uf:""))||'<span class="muted">—</span>';
+  const cnpj=l.cnpj
+    ? `<button class="cnpj-btn" data-copy="${esc(fmtCnpj(l.cnpj))}" data-label="${esc(fmtCnpj(l.cnpj))}" title="Copiar CNPJ">${esc(fmtCnpj(l.cnpj))} <span class="cp">⧉</span></button>`
+    : '<span class="muted">—</span>';
+  const porte=l.porte?`<span class="badge ${porteClasse(l.porte)}">${esc(l.porte)}</span>`:'<span class="muted">—</span>';
+  const nv=+l.recorrencia||1;
+  const vagasBadge=`<span class="badge ${nv>1?'vagas':'one'}" title="vagas abertas nesta empresa">${nv} ${nv>1?'vagas':'vaga'}</span>`;
+  const cur=l.status||"novo";
+  const opts=STATUS.map(s=>`<option ${s===cur?"selected":""}>${s}</option>`).join("");
+  const link=l.link?`<a class="act" href="${esc(l.link)}" target="_blank" title="Abrir vaga" data-stop>↗</a>`:"";
+  return `<tr data-id="${id}">
+    <td class="cwid"><input type="checkbox" class="selbox" data-sel="${id}" data-stop></td>
+    <td class="emp"><div class="e1-row"><span class="e1">${l.empresa?esc(l.empresa):'<span class="muted" style="font-weight:600">— sem empresa</span>'}</span>${vagasBadge}</div>${l.segmento?`<div class="e2">${esc(l.segmento)}</div>`:""}</td>
+    <td class="vaga-c">${esc(l.vaga)}</td>
+    <td>${local}</td>
+    <td>${cnpj}</td>
+    <td>${porte}</td>
+    <td><span class="src"><span class="fdot" style="background:${fonteCor(l.fonte)}"></span>${esc(l.fonte)}</span></td>
+    <td><select class="st" data-id="${id}" data-stop>${opts}</select></td>
+    <td><div class="acts">${link}<button class="act" data-dl="${id}" data-stop title="Baixar Excel">⬇</button></div></td>
+  </tr>`;
+}
+
+function wireLinhas(tb){
+  // copiar (CNPJ e qualquer [data-copy])
+  tb.querySelectorAll("[data-copy]").forEach(b=>b.onclick=e=>{e.stopPropagation();copiar(b);});
+  // download individual
+  tb.querySelectorAll("[data-dl]").forEach(b=>b.onclick=e=>{e.stopPropagation();
+    const l=LEADS.find(x=>x.id===b.dataset.dl);if(!l)return;
+    const base=(l.empresa||"lead").replace(/[\\/:*?"<>|]+/g,"").trim().slice(0,40)||"lead";
+    exportar([l],`lead-${base}.xlsx`);});
+  // checkbox seleção
+  tb.querySelectorAll(".selbox").forEach(cb=>{cb.checked=SEL.has(cb.dataset.sel);
+    cb.onclick=e=>e.stopPropagation();
+    cb.onchange=()=>{cb.checked?SEL.add(cb.dataset.sel):SEL.delete(cb.dataset.sel);syncSel();updateSelBar();};});
+  // status
+  tb.querySelectorAll("select.st").forEach(sel=>{pintaStatus(sel);
+    sel.onclick=e=>e.stopPropagation();
+    sel.onchange=()=>{const id=sel.dataset.id;localStorage.setItem(stKey(id),sel.value);
+      const l=LEADS.find(x=>x.id===id);if(l)l.status=sel.value;pintaStatus(sel);
+      atualizarContadores();
+      if(state.status&&state.status!==sel.value)render();};});
+  // abrir detalhe ao clicar na linha
+  tb.querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick=e=>{
+    if(e.target.closest("[data-stop]"))return;
+    abrirDetalhe(LEADS.find(x=>x.id===tr.dataset.id));});
+}
+
+function copiar(b){navigator.clipboard.writeText(b.dataset.copy);
+  if(b._t)clearTimeout(b._t);
+  if(b._orig===undefined)b._orig=b.innerHTML;
+  b.classList.add("ok");b.innerHTML="✓ copiado";
+  b._t=setTimeout(()=>{b.innerHTML=b._orig;b._orig=undefined;b.classList.remove("ok");},1100);}
+
+// ===== Abordagens por técnica de vendas (montadas com os dados reais do lead) =====
+function dadosLead(l){
+  const emp=l.empresa||"a empresa";
+  const seg=(l.segmento&&l.segmento.toLowerCase()!=="desconhecido")?l.segmento:"";
+  const cid=l.cidade||"";
+  const vaga=l.vaga||"financeiro";
+  const n=+l.recorrencia||1;
+  const nv=n>1?`${n} vagas`:"uma vaga";
+  return {emp,seg,cid,vaga,n,nv};
+}
+const FW=[
+  {key:"SPIN",nome:"SPIN",build:({emp,seg,cid,vaga,nv})=>[
+    {r:"Situação",t:`Vi que a ${emp} está com ${nv} aberta(s) na área financeira (${vaga})${cid?` em ${cid}`:""}. Hoje essa rotina é tocada por um time interno?`},
+    {r:"Problema",t:`Montar e manter equipe financeira interna costuma pesar: custo fixo, encargos, turnover e dependência de uma pessoa-chave. Isso tem sido um desafio aí?`},
+    {r:"Implicação",t:`Se a vaga demora a ser preenchida — ou quem ocupa sai — o fechamento, o contas a pagar/receber e os prazos ficam expostos. Quanto isso custaria à ${emp}?`},
+    {r:"Necessidade",t:`E se vocês tivessem a operação financeira rodando com um time especialista, sem custo de contratação e com previsibilidade? Faz sentido eu te mostrar como ficaria?`},
+  ]},
+  {key:"AIDA",nome:"AIDA",build:({emp,seg,cid,vaga})=>[
+    {r:"Atenção",t:`Olá! Vi que a ${emp} está contratando para o financeiro${cid?` em ${cid}`:""} (${vaga}).`},
+    {r:"Interesse",t:`${seg?`Empresas de ${seg}`:"Empresas como a de vocês"} têm terceirizado o financeiro/BPO com a Centerfisco em vez de manter equipe interna.`},
+    {r:"Desejo",t:`O resultado: menos custo fixo, processos padronizados e relatórios em dia — sem o risco de depender de uma única contratação.`},
+    {r:"Ação",t:`Consigo te mostrar como ficaria no caso da ${emp} numa conversa de 15 minutos esta semana. Pode ser?`},
+  ]},
+  {key:"Challenger",nome:"Challenger",build:({emp,seg,nv})=>[
+    {r:"Provocação",t:`${seg?`A maioria das empresas de ${seg}`:"A maioria das empresas"} acha que abrir vaga no financeiro resolve a dor — mas isso só transfere o gargalo: o custo fixo sobe e o processo continua dependendo de uma pessoa.`},
+    {r:"Insight",t:`Com ${nv} aberta(s), a ${emp} provavelmente já sente esse limite. Quem terceiriza o BPO ganha um time inteiro pelo custo de menos de um head — e tira o risco de turnover da equação.`},
+    {r:"Controle",t:`Te mostro os números aplicados ao caso da ${emp} em 15 min — e você decide com dado, não com achismo. Quando consigo esses 15 min com você?`},
+  ]},
+  {key:"PAS",nome:"PAS",build:({emp,vaga})=>[
+    {r:"Problema",t:`Contratar para o financeiro (${vaga}) significa custo fixo, encargos e semanas de recrutamento — antes mesmo de a pessoa entregar resultado.`},
+    {r:"Agitação",t:`E se a contratação atrasa ou a pessoa sai, o fechamento, o contas a pagar e o fluxo de caixa travam — bem na hora em que a ${emp} precisa crescer.`},
+    {r:"Solução",t:`A Centerfisco assume essa rotina como BPO: time especialista, sem vínculo, processos prontos desde o primeiro mês. Posso te enviar uma proposta sob medida para a ${emp}?`},
+  ]},
+];
+function renderFw(l,key){
+  const fw=FW.find(f=>f.key===key)||FW[0];
+  const steps=fw.build(dadosLead(l));
+  const texto=steps.map(s=>s.t).join("\n\n");
+  const box=document.getElementById("fwBody");
+  box.innerHTML=steps.map(s=>`<div class="fw-step"><span class="fw-r">${s.r}</span>${esc(s.t)}</div>`).join("")+
+    `<button class="btn ghost sm fw-copy" data-copy="${esc(texto)}">copiar mensagem</button>`;
+  box.querySelector("[data-copy]").onclick=function(){copiar(this);};
+}
+
+function pintaStatus(sel){const c=STATUS_COR[sel.value]||"var(--soft)";sel.style.color=c;sel.style.borderColor=c+"55";}
+
+// ===== Paginação =====
+function renderPager(total,paginas,ini,n){
+  const pager=document.getElementById("pager");
+  if(paginas<=1){pager.style.display="none";return;}
+  pager.style.display="flex";
+  document.getElementById("pginfo").textContent=`${ini+1}–${ini+n} de ${total} leads`;
+  const p=state.page, nums=[];
+  const push=x=>nums.push(x);
+  push(1);
+  let lo=Math.max(2,p-1), hi=Math.min(paginas-1,p+1);
+  if(lo>2)push("...");
+  for(let i=lo;i<=hi;i++)push(i);
+  if(hi<paginas-1)push("...");
+  if(paginas>1)push(paginas);
+  const box=document.getElementById("pages");
+  box.innerHTML=`<button class="pg" data-pg="${p-1}" ${p===1?"disabled":""}>‹</button>`+
+    nums.map(x=>x==="..."?`<span class="pg dots">…</span>`
+      :`<button class="pg ${x===p?"active":""}" data-pg="${x}">${x}</button>`).join("")+
+    `<button class="pg" data-pg="${p+1}" ${p===paginas?"disabled":""}>›</button>`;
+  box.querySelectorAll("[data-pg]").forEach(b=>b.onclick=()=>{const x=+b.dataset.pg;
+    if(x>=1&&x<=paginas){state.page=x;render();document.querySelector(".content").scrollIntoView({behavior:"smooth",block:"start"});}});
+}
+
+// ===== Contadores (tabs + sidebar) =====
+function atualizarContadores(){
+  const n=LEADS.length, h=LEADS.filter(l=>l.data_coleta===hoje()).length,
+    c=LEADS.filter(l=>l.cnpj).length, r=LEADS.filter(l=>+l.recorrencia>1).length;
+  tabTodos.textContent=n;tabHoje.textContent=h;tabCnpj.textContent=c;tabRec.textContent=r;
+  cntTodos.textContent=n;
+  document.querySelectorAll("#navStatus .nav").forEach(b=>{
+    const s=b.dataset.status;b.querySelector(".cnt").textContent=LEADS.filter(l=>(l.status||"novo")===s).length;});
+}
+
+// ===== Seleção em massa =====
+function syncSel(){document.querySelectorAll(".selbox[data-sel]").forEach(cb=>cb.checked=SEL.has(cb.dataset.sel));}
+function updateSelBar(){const n=SEL.size;document.getElementById("selbar").classList.toggle("show",n>0);
+  document.getElementById("selCount").textContent=`${n} selecionado${n!==1?"s":""}`;}
+
+// ===== Detalhe (drawer) =====
+function abrirDetalhe(l){
+  if(!l)return;
+  document.getElementById("dTitle").textContent=l.empresa;
+  document.getElementById("dSub").textContent=l.vaga;
+  const fone=(l.telefone||"").replace(/\D/g,"");
+  const site=l.site?(/^https?:/i.test(l.site)?l.site:"https://"+l.site):"";
+  const f=(k,v)=>v?`<div class="field"><div class="k">${k}</div><div class="val">${v}</div></div>`:"";
+  const chips=[l.porte,l.segmento,l.area].filter(Boolean).map(x=>`<span class="badge">${esc(x)}</span>`).join("");
+  const contato=[
+    l.telefone?`<a class="act" style="width:auto;padding:0 12px;gap:6px" href="https://wa.me/55${fone}" target="_blank">📱 ${esc(l.telefone)}</a>`:"",
+    l.email?`<a class="act" style="width:auto;padding:0 12px;gap:6px" href="mailto:${esc(l.email)}">✉ e-mail</a>`:"",
+    site?`<a class="act" style="width:auto;padding:0 12px;gap:6px" href="${esc(site)}" target="_blank">🌐 site</a>`:"",
+  ].filter(Boolean).join("");
+  const cnpj=l.cnpj?`<button class="cnpj-btn" data-copy="${esc(fmtCnpj(l.cnpj))}" data-label="${esc(fmtCnpj(l.cnpj))}" title="Copiar CNPJ">${esc(fmtCnpj(l.cnpj))} <span class="cp">⧉</span></button>`:'<span class="muted">não localizado</span>';
+  const pitch=l.abordagem?`<div class="pitch"><div class="k">💬 Abordagem sugerida (IA)</div>
+    <div class="txt">${esc(l.abordagem)}</div>
+    <button class="copy" data-copy="${esc(l.abordagem)}">copiar</button></div>`:"";
+  const frameworks=`<div class="frameworks">
+    <div class="k">🎯 Abordagens por técnica de vendas</div>
+    <div class="fw-tabs">${FW.map((f,i)=>`<button class="fw-tab ${i===0?'active':''}" data-fw="${f.key}">${f.nome}</button>`).join("")}</div>
+    <div class="fw-body" id="fwBody"></div>
+  </div>`;
+  document.getElementById("dBody").innerHTML=`
+    ${chips?`<div class="chips">${chips}</div>`:""}
+    <div class="field"><div class="k">CNPJ</div><div class="val">${cnpj}</div></div>
+    ${f("Local",esc((l.cidade||"")+(l.uf?"/"+l.uf:"")))}
+    ${f("Nº de vagas abertas",`<span class="badge ${+l.recorrencia>1?'vagas':'one'}">${+l.recorrencia||1}</span>`)}
+    ${f("Fonte",`<span class="src">${esc(l.fonte)}</span>`)}
+    ${f("Coletado em",esc(l.data_coleta))}
+    ${contato?`<div class="field"><div class="k">Contato</div><div class="chips">${contato}</div></div>`:""}
+    ${pitch}
+    ${frameworks}
+    <div class="dactions">
+      ${l.link?`<a class="btn ghost sm" href="${esc(l.link)}" target="_blank">Abrir vaga ↗</a>`:""}
+      <button class="btn sm" id="dDl">⬇ Baixar este lead</button>
+    </div>`;
+  const body=document.getElementById("dBody");
+  body.querySelectorAll(".field [data-copy], .pitch [data-copy]").forEach(b=>b.onclick=()=>copiar(b));
+  const fwTabs=body.querySelectorAll(".fw-tab");
+  fwTabs.forEach(t=>t.onclick=()=>{fwTabs.forEach(x=>x.classList.remove("active"));t.classList.add("active");renderFw(l,t.dataset.fw);});
+  renderFw(l,FW[0].key);
+  document.getElementById("dDl").onclick=()=>{
+    const base=(l.empresa||"lead").replace(/[\\/:*?"<>|]+/g,"").trim().slice(0,40)||"lead";
+    exportar([l],`lead-${base}.xlsx`);};
+  document.getElementById("overlay").classList.add("open");
+  document.getElementById("drawer").classList.add("open");
+}
+function fecharDetalhe(){document.getElementById("overlay").classList.remove("open");
+  document.getElementById("drawer").classList.remove("open");}
+
+// ===== Exportar Excel =====
+function exportar(rows,nome){
+  if(!rows.length){alert("Nenhum lead para exportar.");return;}
+  const data=rows.map(l=>{const o={};COLS.forEach(c=>o[c]=l[c]??"");o.cnpj=fmtCnpj(o.cnpj);return o;});
+  const ws=XLSX.utils.json_to_sheet(data,{header:COLS});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Leads");
+  XLSX.writeFile(wb,nome);
+}
+
+// ===== Sidebar (funil por status) =====
+function montarSidebar(){
+  const box=document.getElementById("navStatus");
+  box.innerHTML=STATUS.map(s=>`<button class="nav" data-status="${s}">
+    <span class="dot" style="background:${STATUS_COR[s]}"></span>${s}<span class="cnt">0</span></button>`).join("");
+  document.querySelectorAll(".side .nav").forEach(b=>b.onclick=()=>{
+    state.status=b.dataset.status;state.page=1;
+    document.querySelectorAll(".side .nav").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");render();});
+}
+
+// ===== Tabs =====
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  state.view=t.dataset.view;state.page=1;
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  t.classList.add("active");render();});
+
+// ===== Filtros =====
+busca.oninput=()=>{state.q=busca.value.toLowerCase();state.page=1;render();};
+fUf.onchange=()=>{state.uf=fUf.value;state.page=1;render();};
+fFonte.onchange=()=>{state.fonte=fFonte.value;state.page=1;render();};
+fPorte.onchange=()=>{state.porte=fPorte.value;state.page=1;render();};
+fOrdem.onchange=()=>{state.sort=fOrdem.value;state.page=1;render();};
+
+document.getElementById("btnExport").onclick=()=>exportar(filtrados(),`leads-otero-${hoje()}.xlsx`);
+document.getElementById("selDl").onclick=()=>{const rows=LEADS.filter(l=>SEL.has(l.id));
+  if(!rows.length){alert("Nenhum lead selecionado.");return;}
+  exportar(rows,`leads-otero-selecionados-${hoje()}.xlsx`);};
+document.getElementById("selClear").onclick=()=>{SEL.clear();syncSel();updateSelBar();
+  const sa=document.getElementById("selAll");if(sa)sa.checked=false;};
+document.getElementById("selAll").onclick=function(){
+  document.querySelectorAll("#tbody .selbox").forEach(cb=>{cb.checked=this.checked;
+    this.checked?SEL.add(cb.dataset.sel):SEL.delete(cb.dataset.sel);});updateSelBar();};
+
+document.getElementById("dClose").onclick=fecharDetalhe;
+document.getElementById("overlay").onclick=fecharDetalhe;
+document.addEventListener("keydown",e=>{if(e.key==="Escape")fecharDetalhe();});
+
+// ===== Tema =====
+function aplicarTema(t){const dark=t==="dark";document.body.classList.toggle("dark",dark);
+  btnTema.textContent=dark?"☀️":"🌙";btnTema.title=dark?"Tema claro":"Tema escuro";}
+btnTema.onclick=()=>{const novo=document.body.classList.contains("dark")?"light":"dark";
+  localStorage.setItem("tema",novo);aplicarTema(novo);};
+aplicarTema(localStorage.getItem("tema")||"light");
+
+// ===== Carregar =====
+async function carregar(){
+  try{LEADS=await(await fetch(DADOS_URL,{cache:"no-store"})).json();}
+  catch(e){document.getElementById("empty").style.display="block";
+    document.getElementById("empty").textContent="Não consegui carregar leads.json. Rode python -m src.main.";return;}
+  LEADS.forEach(l=>{const s=localStorage.getItem(stKey(l.id));if(s)l.status=s;});
+  document.getElementById("pillData").innerHTML=`Atualizado: <b>${LEADS[0]?.data_coleta||hoje()}</b>`;
+  // popula filtros
+  const ufCont={}; let semUf=0;
+  LEADS.forEach(l=>{const u=(l.uf||"").trim();
+    if(u)ufCont[u]=(ufCont[u]||0)+1; else semUf++;});
+  Object.keys(ufCont).sort().forEach(u=>{
+    const o=document.createElement("option");o.value=u;
+    o.textContent=`${u} (${ufCont[u]})`;fUf.appendChild(o);});
+  if(semUf){const o=document.createElement("option");o.value="__none__";
+    o.textContent=`Sem estado (${semUf})`;fUf.appendChild(o);}
+  [...new Set(LEADS.map(l=>l.fonte).filter(Boolean))].sort().forEach(f=>{
+    const o=document.createElement("option");o.value=o.textContent=f;fFonte.appendChild(o);});
+  [...new Set(LEADS.map(l=>l.porte).filter(Boolean))].forEach(p=>{
+    const o=document.createElement("option");o.value=o.textContent=p;fPorte.appendChild(o);});
+  montarSidebar();
+  render();
+}
+carregar();
+</script>
+</body>
+</html>
